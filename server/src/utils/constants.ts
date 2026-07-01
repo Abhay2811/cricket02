@@ -1,0 +1,25 @@
+export const ROLES = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  TEAM_OWNER: 'TEAM_OWNER',
+  TEAM_ADMIN: 'TEAM_ADMIN',
+  CAPTAIN: 'CAPTAIN',
+  PLAYER: 'PLAYER',
+} as const;
+
+export const EXPENSE_CATEGORIES = [
+  'BAT', 'BALL', 'JERSEY', 'GROUND_FEE',
+  'TOURNAMENT_FEE', 'TRANSPORT', 'REFRESHMENTS', 'MISCELLANEOUS',
+] as const;
+
+export const MATCH_STATUS = [
+  'SCHEDULED', 'LIVE', 'COMPLETED',
+  'CANCELLED', 'ABANDONED', 'POSTPONED',
+] as const;
+
+export const PLAYER_STATUS = ['ACTIVE', 'INACTIVE', 'INJURED'] as const;
+
+export const PAGINATION = {
+  DEFAULT_PAGE: 1,
+  DEFAULT_LIMIT: 10,
+  MAX_LIMIT: 100,
+} as const;

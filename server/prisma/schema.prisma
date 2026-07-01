@@ -1,0 +1,446 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["referentialIntegrity"]
+}
+
+datasource db {
+  provider             = "mysql"
+  url                  = env("DATABASE_URL")
+  referentialIntegrity = "prisma"
+}
+
+// ──────────────────────────────────
+// ENUMS
+// ──────────────────────────────────
+
+enum UserRole {
+  SUPER_ADMIN
+  TEAM_OWNER
+  TEAM_ADMIN
+  CAPTAIN
+  PLAYER
+}
+
+enum TeamRole {
+  OWNER
+  ADMIN
+  CAPTAIN
+  VICE_CAPTAIN
+  PLAYER
+}
+
+enum PlayerStatus {
+  ACTIVE
+  INACTIVE
+  INJURED
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  COMPLETED
+  CANCELLED
+  ABANDONED
+  POSTPONED
+}
+
+enum TossDecision {
+  BAT
+  BOWL
+  NULL
+}
+
+enum ExpenseCategory {
+  BAT
+  BALL
+  JERSEY
+  GROUND_FEE
+  TOURNAMENT_FEE
+  TRANSPORT
+  REFRESHMENTS
+  MISCELLANEOUS
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIAL
+  PENDING
+}
+
+enum NotificationType {
+  UPCOMING_MATCH
+  FUND_DUE_REMINDER
+  PAYMENT_RECEIVED
+  EXPENSE_ADDED
+  NEW_MATCH
+  NEW_PLAYER
+  MATCH_RESULT
+  GENERAL
+}
+
+enum TransactionType {
+  CREDIT
+  DEBIT
+}
+
+// ──────────────────────────────────
+// USER
+// ──────────────────────────────────
+
+model User {
+  id                String    @id @default(cuid())
+  name              String
+  email             String    @unique
+  password          String
+  phone             String?
+  profilePicture    String?
+  role              UserRole  @default(PLAYER)
+  isEmailVerified   Boolean   @default(false)
+  emailVerifyToken  String?
+  resetPasswordToken String?
+  resetPasswordExpires DateTime?
+  isActive          Boolean   @default(true)
+  lastLogin         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  ownedTeams        Team[]       @relation("TeamOwner")
+  captainedTeams    Team[]       @relation("TeamCaptain")
+  viceCaptainedTeams Team[]      @relation("TeamViceCaptain")
+  teams             TeamMember[]
+  payments          Payment[]    @relation("UserPayments")
+  addedExpenses     Expense[]    @relation("ExpenseAddedBy")
+  receivedPayments  Payment[]    @relation("PaymentReceivedBy")
+  notifications     Notification[]
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+// ──────────────────────────────────
+// TEAM
+// ──────────────────────────────────
+
+model Team {
+  id            String    @id @default(cuid())
+  name          String
+  logo          String?
+  description   String?
+  homeGround    String?
+  city          String?
+  state         String?
+  country       String    @default("India")
+  contactNumber String?
+  ownerId       String
+  captainId     String?
+  viceCaptainId String?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  owner         User       @relation("TeamOwner", fields: [ownerId], references: [id])
+  captain       User?      @relation("TeamCaptain", fields: [captainId], references: [id])
+  viceCaptain   User?      @relation("TeamViceCaptain", fields: [viceCaptainId], references: [id])
+  members       TeamMember[]
+  players       Player[]
+  matches       Match[]
+  funds         FundRecord[]
+  expenses      Expense[]
+  notifications Notification[]
+
+  @@index([ownerId])
+  @@index([city, state])
+  @@index([isActive])
+  @@map("teams")
+}
+
+// ──────────────────────────────────
+// TEAM MEMBER (Linking Users to Teams with Roles)
+// ──────────────────────────────────
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  userId    String
+  teamId    String
+  role      TeamRole @default(PLAYER)
+  joinedAt  DateTime @default(now())
+
+  user      User @relation(fields: [userId], references: [id])
+  team      Team @relation(fields: [teamId], references: [id])
+
+  @@unique([userId, teamId])
+  @@index([userId])
+  @@index([teamId])
+  @@index([role])
+  @@map("team_members")
+}
+
+// ──────────────────────────────────
+// PLAYER
+// ──────────────────────────────────
+
+model Player {
+  id              String       @id @default(cuid())
+  teamId          String
+  name            String
+  profilePicture  String?
+  mobileNumber    String?
+  email           String?
+  dateOfBirth     DateTime?
+  age             Int?
+  jerseyNumber    Int?
+  role            String?      // Batsman, Bowler, All-rounder, WK-Batsman
+  battingStyle    String?      // Right-handed, Left-handed
+  bowlingStyle    String?      // Right-arm Fast, Left-arm Spin, etc.
+  primarySkill    String?
+  secondarySkill  String?
+  status          PlayerStatus @default(ACTIVE)
+
+  // Performance Stats
+  matches         Int          @default(0)
+  runs            Int          @default(0)
+  highestScore    Int          @default(0)
+  ballsFaced      Int          @default(0)
+  average         Float        @default(0)
+  strikeRate      Float        @default(0)
+  wickets         Int          @default(0)
+  economy         Float        @default(0)
+  bestBowling     String?      // e.g., "4/25"
+  fours           Int          @default(0)
+  sixes           Int          @default(0)
+  catches         Int          @default(0)
+  stumpings       Int          @default(0)
+  manOfTheMatch   Int          @default(0)
+
+  // Bowling figures
+  ballsBowled     Int          @default(0)
+  runsConceded    Int          @default(0)
+  maidens         Int          @default(0)
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  team            Team          @relation(fields: [teamId], references: [id])
+  matchStats      MatchPlayerStat[]
+
+  @@index([teamId])
+  @@index([status])
+  @@index([role])
+  @@index([runs])
+  @@index([wickets])
+  @@map("players")
+}
+
+// ──────────────────────────────────
+// MATCH
+// ──────────────────────────────────
+
+model Match {
+  id            String       @id @default(cuid())
+  teamId        String
+  opponentTeam  String
+  matchDate     DateTime
+  matchTime     String?      // e.g., "07:30 AM"
+  ground        String?
+  tournament    String?
+  overs         Int          @default(20)
+  tossWinner    String?
+  tossDecision  TossDecision?
+  status        MatchStatus  @default(SCHEDULED)
+
+  // Result
+  winner        String?
+  teamScore     Int?
+  opponentScore Int?
+  teamWickets   Int?
+  opponentWickets Int?
+  resultMargin  String?      // e.g., "5 runs", "3 wickets"
+  isDraw        Boolean      @default(false)
+  isAbandoned   Boolean      @default(false)
+  notes         String?
+
+  // Team batting/bowling totals
+  teamTotalOvers Float?
+  opponentTotalOvers Float?
+
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  team          Team            @relation(fields: [teamId], references: [id])
+  playerStats   MatchPlayerStat[]
+
+  @@index([teamId])
+  @@index([matchDate])
+  @@index([status])
+  @@index([opponentTeam])
+  @@map("matches")
+}
+
+// ──────────────────────────────────
+// MATCH PLAYER STATISTICS
+// ──────────────────────────────────
+
+model MatchPlayerStat {
+  id          String  @id @default(cuid())
+  matchId     String
+  playerId    String
+  teamId      String
+
+  // Batting
+  runsScored  Int     @default(0)
+  ballsPlayed Int     @default(0)
+  fours       Int     @default(0)
+  sixes       Int     @default(0)
+  isOut       Boolean @default(false)
+  dismissalType String?
+  battingPosition Int?
+
+  // Bowling
+  oversBowled Float   @default(0)
+  maidens     Int     @default(0)
+  runsGiven   Int     @default(0)
+  wicketsTaken Int    @default(0)
+  wicketsText String? // e.g., "3/25"
+  wides       Int     @default(0)
+  noBalls     Int     @default(0)
+
+  // Fielding
+  catches     Int     @default(0)
+  stumpings   Int     @default(0)
+  runOuts     Int     @default(0)
+
+  // Awards
+  isManOfTheMatch Boolean @default(false)
+
+  match       Match  @relation(fields: [matchId], references: [id])
+  player      Player @relation(fields: [playerId], references: [id])
+
+  @@unique([matchId, playerId])
+  @@index([matchId])
+  @@index([playerId])
+  @@index([teamId])
+  @@map("match_player_stats")
+}
+
+// ──────────────────────────────────
+// FUND RECORD (Monthly fund tracking)
+// ──────────────────────────────────
+
+model FundRecord {
+  id            String   @id @default(cuid())
+  teamId        String
+  month         Int      // 1-12
+  year          Int
+  amount        Float    @default(0)  // Per-member contribution amount
+  dueDate       DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  team          Team     @relation(fields: [teamId], references: [id])
+  payments      Payment[]
+
+  @@unique([teamId, month, year])
+  @@index([teamId])
+  @@index([month, year])
+  @@map("fund_records")
+}
+
+// ──────────────────────────────────
+// PAYMENT (Individual fund payments)
+// ──────────────────────────────────
+
+model Payment {
+  id            String        @id @default(cuid())
+  fundRecordId  String
+  userId        String
+  amount        Float
+  status        PaymentStatus @default(PENDING)
+  paidAt        DateTime?
+  dueDate       DateTime?
+  paidBy        String?       // Cash, UPI, Bank Transfer
+  transactionId String?
+  notes         String?
+  receivedById  String?       // Who received/recorded the payment
+
+  fundRecord    FundRecord @relation(fields: [fundRecordId], references: [id])
+  user          User       @relation("UserPayments", fields: [userId], references: [id])
+  receivedBy    User?      @relation("PaymentReceivedBy", fields: [receivedById], references: [id])
+
+  @@index([fundRecordId])
+  @@index([userId])
+  @@index([status])
+  @@map("payments")
+}
+
+// ──────────────────────────────────
+// EXPENSE
+// ──────────────────────────────────
+
+model Expense {
+  id            String          @id @default(cuid())
+  teamId        String
+  amount        Float
+  date          DateTime        @default(now())
+  category      ExpenseCategory
+  description   String?
+  receiptImage  String?
+  addedById     String
+
+  team          Team    @relation(fields: [teamId], references: [id])
+  addedBy       User    @relation("ExpenseAddedBy", fields: [addedById], references: [id])
+
+  @@index([teamId])
+  @@index([date])
+  @@index([category])
+  @@index([addedById])
+  @@map("expenses")
+}
+
+// ──────────────────────────────────
+// NOTIFICATION
+// ──────────────────────────────────
+
+model Notification {
+  id              String           @id @default(cuid())
+  teamId          String
+  userId          String?
+  type            NotificationType @default(GENERAL)
+  title           String
+  message         String
+  link            String?
+  isRead          Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+
+  team            Team             @relation(fields: [teamId], references: [id])
+  user            User?            @relation(fields: [userId], references: [id])
+
+  @@index([teamId])
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
+
+// ──────────────────────────────────
+// TRANSACTION LOG (Financial audit trail)
+// ──────────────────────────────────
+
+model Transaction {
+  id              String          @id @default(cuid())
+  teamId          String
+  type            TransactionType
+  amount          Float
+  description     String?
+  referenceId     String?         // Links to payment ID, expense ID, etc.
+  referenceType   String?         // "PAYMENT", "EXPENSE"
+  balanceBefore   Float
+  balanceAfter    Float
+  createdById     String?
+  createdAt       DateTime        @default(now())
+
+  @@index([teamId])
+  @@index([createdAt])
+  @@index([type])
+  @@map("transactions")
+}
